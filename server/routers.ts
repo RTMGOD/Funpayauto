@@ -39,7 +39,8 @@ import { LIBRARY_SEED } from "./library.seed";
 
 const accountRouter = router({
   get: protectedProcedure.query(async ({ ctx }) => {
-    return getFunpayAccount(ctx.user.id);
+    const account = await getFunpayAccount(ctx.user.id);
+    return account ?? null;
   }),
 
   saveKey: protectedProcedure
