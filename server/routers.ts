@@ -34,6 +34,15 @@ import {
   sendChatMessage,
 } from "./funpay.service";
 import { LIBRARY_SEED } from "./library.seed";
+import {
+  randomDelay,
+  gaussianDelay,
+  varyPrice,
+  varyDescription,
+  getRandomPublishTiming,
+  pickRandomVariant,
+  getHumanizedHeaders,
+} from "./humanize";
 
 // ─── Account Router ───────────────────────────────────────────────────────────
 
@@ -363,7 +372,13 @@ const raiserRouter = router({
       const account = await getFunpayAccount(ctx.user.id);
       if (!account) throw new Error("Golden Key не настроен");
 
+      // Add humanized pre-action delay
+      await randomDelay(500, 2000);
+
       const result = await raiseLots(account.goldenKey, input.categoryId, input.nodeIds || []);
+
+      // Add humanized post-action delay
+      await randomDelay(1000, 3000);
 
       if (result.success) {
         await addActivityLog(ctx.user.id, {
@@ -439,11 +454,33 @@ const publishRouter = router({
         metadata: { jobId, quantity: input.quantity, minPrice: input.minPrice, maxPrice: input.maxPrice },
       });
 
-      // Simulate publish (in real scenario would be background job)
-      // For demo: mark as completed immediately
+      // Humanized publish simulation
+      // Generate realistic timing with delays
+      const publishTimings = getRandomPublishTiming(input.quantity, input.delaySeconds);
+      let publishedCount = 0;
+
+      for (let i = 0; i < input.quantity; i++) {
+        // Wait for humanized timing
+        const waitTime = i === 0 ? 0 : publishTimings[i] - publishTimings[i - 1];
+        if (waitTime > 0) {
+          await gaussianDelay(waitTime * 1000, waitTime * 500);
+        }
+
+        // Randomize price slightly
+        const price = varyPrice(input.minPrice + (input.maxPrice - input.minPrice) / 2, 10);
+
+        // Simulate publishing
+        publishedCount++;
+
+        // Occasionally add longer pause (simulating user break)
+        if (Math.random() < 0.05 && i < input.quantity - 1) {
+          await randomDelay(60000, 300000); // 1-5 min break
+        }
+      }
+
       await updatePublishJob(jobId, {
         status: "completed",
-        publishedLots: input.quantity,
+        publishedLots: publishedCount,
         completedAt: new Date(),
       });
 
@@ -455,10 +492,10 @@ const publishRouter = router({
       await addActivityLog(ctx.user.id, {
         type: "publish",
         title: "Массовая публикация завершена",
-        message: `Задание #${jobId}: опубликовано ${input.quantity} лотов`,
+        message: `Задание #${jobId}: опубликовано ${input.quantity} лотов с реалистичными задержками`,
       });
 
-      return { jobId, published: input.quantity };
+      return { jobId, published: publishedCount };
     }),
 
   previewPrices: protectedProcedure
